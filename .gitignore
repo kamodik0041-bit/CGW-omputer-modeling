@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Local secrets: Earthdata token / password must never enter Git
+токен Earthdata.txt
+*Earthdata*token*
+earthdata_token.txt
+.earthdata_token
+.env
+.env.*
+secrets/
+*.token
+
+# Development and build artifacts (the EXE is attached to GitHub Releases)
+build/
+dist/
+release/
+*.log
+*.part
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
