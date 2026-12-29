@@ -3,7 +3,17 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 
 class CollapsibleCard(QFrame):
@@ -63,3 +73,52 @@ class CollapsibleCard(QFrame):
 
     def is_expanded(self) -> bool:
         return self._expanded
+
+
+class OverlayPanel(QFrame):
+    """Floating panel shown over the graphs, anchored to a top-bar item."""
+
+    closed = Signal()
+
+    def __init__(self, title: str, width: int, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("OverlayPanel")
+        self.setFixedWidth(width)
+        self._title = title
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(18, 14, 18, 16)
+        outer.setSpacing(10)
+
+        header = QHBoxLayout()
+        header.setSpacing(8)
+        self.title_label = QLabel(title)
+        self.title_label.setObjectName("OverlayTitle")
+        self.close_button = QPushButton("×")
+        self.close_button.setObjectName("OverlayClose")
+        self.close_button.setFixedSize(28, 28)
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.setToolTip("Закрыть (Esc)")
+        self.close_button.clicked.connect(self.closed.emit)
+        header.addWidget(self.title_label)
+        header.addStretch(1)
+        header.addWidget(self.close_button)
+        outer.addLayout(header)
+
+        self.content = QWidget(self)
+        self.content.setObjectName("OverlayContent")
+        self.content_layout = QVBoxLayout(self.content)
+        self.content_layout.setContentsMargins(0, 0, 0, 0)
+        self.content_layout.setSpacing(9)
+        outer.addWidget(self.content)
+
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(36)
+        shadow.setOffset(0, 10)
+        shadow.setColor(QColor(0, 0, 0, 190))
+        self.setGraphicsEffect(shadow)
+        self.hide()
+
+    def set_title(self, title: str) -> None:
+        self._title = title
+        self.title_label.setText(title)

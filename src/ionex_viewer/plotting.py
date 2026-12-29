@@ -112,16 +112,16 @@ def _style_axes(ax: plt.Axes) -> None:
     ax.title.set_color(COLORS["text"])
 
 
-def render_map(
-    figure: Figure,
+def _draw_global_map(
+    ax: plt.Axes,
     dataset: IonexDataset,
     quantity: str,
     epoch_index: int,
     latitude: float,
     longitude: float,
     limits: tuple[float, float] | None,
-) -> None:
-    """Draw one global TEC or RMS map with a shared, user-selected colour scale."""
+) -> tuple[object, str]:
+    """Draw a TEC or RMS heatmap into an existing axes."""
 
     if quantity not in {"tec", "rms"}:
         raise ValueError("quantity must be 'tec' or 'rms'")
@@ -134,8 +134,6 @@ def render_map(
     if not np.isfinite(values).any():
         raise PlotDataError(f"На выбранной карте {label} все значения отсутствуют.")
 
-    prepare_figure(figure)
-    ax = figure.add_subplot(111)
     _style_axes(ax)
     ax.set_facecolor(COLORS["missing"])
 
@@ -183,11 +181,96 @@ def render_map(
         zorder=5,
     )
 
-    colorbar = figure.colorbar(image, ax=ax, fraction=0.036, pad=0.025, aspect=24)
+    return image, label
+
+
+def _style_colorbar(colorbar: object, label: str) -> None:
     colorbar.set_label(f"{label}, TECU", color=COLORS["text"], fontsize=10.5, labelpad=9)
     colorbar.ax.tick_params(colors=COLORS["muted"], labelsize=9.5, length=3)
     colorbar.outline.set_edgecolor(COLORS["spines"])
     colorbar.outline.set_linewidth(0.8)
+
+
+def render_map(
+    figure: Figure,
+    dataset: IonexDataset,
+    quantity: str,
+    epoch_index: int,
+    latitude: float,
+    longitude: float,
+    limits: tuple[float, float] | None,
+) -> None:
+    """Draw one global TEC or RMS map (single-panel API kept for reuse/tests)."""
+
+    prepare_figure(figure)
+    ax = figure.add_subplot(111)
+    image, label = _draw_global_map(
+        ax, dataset, quantity, epoch_index, latitude, longitude, limits
+    )
+    _style_colorbar(figure.colorbar(image, ax=ax, fraction=0.036, pad=0.025, aspect=24), label)
+
+
+def render_maps(
+    figure: Figure,
+    dataset: IonexDataset,
+    epoch_index: int,
+    latitude: float,
+    longitude: float,
+    tec_limits: tuple[float, float] | None,
+    rms_limits: tuple[float, float] | None,
+) -> None:
+    """Draw TEC and RMS maps simultaneously, side by side.
+
+    Each panel uses its own colour bar.  If the product has no RMS values, the
+    left TEC map is still shown and the right panel explains why it is empty.
+    """
+
+    prepare_figure(figure)
+    left, right = figure.subplots(1, 2, gridspec_kw={"wspace": 0.24})
+    for ax, quantity, limits in (
+        (left, "tec", tec_limits),
+        (right, "rms", rms_limits),
+    ):
+        label = quantity.upper()
+        try:
+            image, label = _draw_global_map(
+                ax, dataset, quantity, epoch_index, latitude, longitude, limits
+            )
+        except PlotDataError as exc:
+            _style_axes(ax)
+            ax.set_facecolor(COLORS["figure"])
+            ax.set_xticks([])
+            ax.set_yticks([])
+            if quantity == "rms" and limits is None:
+                message = "RMS отсутствует в активном файле"
+            else:
+                message = str(exc)
+            ax.text(
+                0.5,
+                0.54,
+                label,
+                transform=ax.transAxes,
+                color=COLORS["text"],
+                fontsize=15,
+                fontweight="bold",
+                ha="center",
+                va="center",
+            )
+            ax.text(
+                0.5,
+                0.45,
+                message,
+                transform=ax.transAxes,
+                color=COLORS["muted"],
+                fontsize=10,
+                ha="center",
+                va="center",
+            )
+            continue
+        _style_colorbar(
+            figure.colorbar(image, ax=ax, fraction=0.05, pad=0.035, aspect=22),
+            label,
+        )
 
 
 def _plot_line(ax: plt.Axes, times: list[datetime], values: np.ndarray, color: str) -> None:
@@ -210,31 +293,31 @@ def _plot_line(ax: plt.Axes, times: list[datetime], values: np.ndarray, color: s
 
 
 def render_series(figure: Figure, series: PointSeries, show_band: bool) -> None:
-    """Draw TEC and RMS on two vertically synchronised panels."""
+    """Draw TEC and RMS simultaneously on two side-by-side synchronised panels."""
 
     if not series.times:
         raise PlotDataError("Нет эпох для построения временного ряда.")
     prepare_figure(figure)
-    top, bottom = figure.subplots(
-        2,
+    left, right = figure.subplots(
         1,
+        2,
         sharex=True,
-        gridspec_kw={"height_ratios": [1.45, 1.0], "hspace": 0.08},
+        gridspec_kw={"wspace": 0.2},
     )
-    for ax in (top, bottom):
+    for ax in (left, right):
         _style_axes(ax)
         ax.grid(True, color=COLORS["grid"], linewidth=0.7, alpha=0.58)
         ax.set_axisbelow(True)
         ax.set_xmargin(0.025)
         ax.yaxis.set_major_locator(MaxNLocator(nbins=5))
 
-    _plot_line(top, series.times, series.tec, COLORS["tec"])
+    _plot_line(left, series.times, series.tec, COLORS["tec"])
     band_drawn = False
     if show_band and np.isfinite(series.rms).any():
         valid = np.isfinite(series.tec) & np.isfinite(series.rms)
         lower = np.where(valid, series.tec - series.rms, np.nan)
         upper = np.where(valid, series.tec + series.rms, np.nan)
-        top.fill_between(
+        left.fill_between(
             series.times,
             lower,
             upper,
@@ -245,19 +328,19 @@ def render_series(figure: Figure, series: PointSeries, show_band: bool) -> None:
             zorder=1,
         )
         band_drawn = bool(valid.any())
-    _plot_line(bottom, series.times, series.rms, COLORS["rms"])
+    _plot_line(right, series.times, series.rms, COLORS["rms"])
 
-    top.set_ylabel("TEC, TECU", fontsize=10.5)
-    bottom.set_ylabel("RMS, TECU", fontsize=10.5)
-    bottom.set_xlabel("Время, UTC", fontsize=10.5, labelpad=6)
-    top.tick_params(labelbottom=False)
+    left.set_ylabel("TEC, TECU", fontsize=10.5)
+    right.set_ylabel("RMS, TECU", fontsize=10.5)
+    left.set_xlabel("Время, UTC", fontsize=10.5, labelpad=6)
+    right.set_xlabel("Время, UTC", fontsize=10.5, labelpad=6)
 
     if not np.isfinite(series.rms).any():
-        bottom.text(
+        right.text(
             0.5,
             0.53,
             "RMS отсутствует в выбранных файлах",
-            transform=bottom.transAxes,
+            transform=right.transAxes,
             color=COLORS["muted"],
             fontsize=10.5,
             ha="center",
@@ -266,11 +349,11 @@ def render_series(figure: Figure, series: PointSeries, show_band: bool) -> None:
     if show_band and not band_drawn:
         # A disabled checkbox is the normal path; this only handles a missing
         # RMS slice while another slice exists.
-        top.text(
+        left.text(
             0.99,
             0.94,
             "полоса TEC ± RMS недоступна для выбранных эпох",
-            transform=top.transAxes,
+            transform=left.transAxes,
             color=COLORS["muted"],
             fontsize=8.5,
             ha="right",
@@ -284,12 +367,13 @@ def render_series(figure: Figure, series: PointSeries, show_band: bool) -> None:
         fontweight="bold",
     )
     locator = mdates.AutoDateLocator(minticks=4, maxticks=9, tz=timezone.utc)
-    bottom.xaxis.set_major_locator(locator)
-    bottom.xaxis.set_major_formatter(FuncFormatter(_date_formatter))
-    for label in bottom.get_xticklabels():
-        label.set_rotation(0)
-        label.set_ha("center")
-        label.set_color(COLORS["muted"])
+    left.xaxis.set_major_locator(locator)
+    left.xaxis.set_major_formatter(FuncFormatter(_date_formatter))
+    for axis in (left, right):
+        for label in axis.get_xticklabels():
+            label.set_rotation(0)
+            label.set_ha("center")
+            label.set_color(COLORS["muted"])
 
 
 def _date_formatter(value: float, _position: int) -> str:

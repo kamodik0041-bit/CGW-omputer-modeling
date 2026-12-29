@@ -38,6 +38,97 @@ QFrame#Card {{
     border: 1px solid {CARD_BORDER};
     border-radius: 14px;
 }}
+QFrame#PlotCard {{
+    background: {CARD};
+    border: 1px solid {CARD_BORDER};
+    border-radius: 14px;
+}}
+QFrame#TopBar {{
+    background: #160A0F;
+    border: 1px solid #321923;
+    border-radius: 12px;
+}}
+QPushButton#ToolbarButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: #D4B5BC;
+    font-size: 9.5pt;
+    font-weight: 600;
+    padding: 7px 13px;
+}}
+QPushButton#ToolbarButton:hover {{
+    background: #2B141C;
+    border-color: #522737;
+    color: #FFF1F1;
+}}
+QPushButton#ToolbarButton:pressed {{
+    background: #201017;
+}}
+QPushButton#ToolbarButton:checked {{
+    background: #57202F;
+    border-color: #C34A5B;
+    color: #FFFFFF;
+}}
+QPushButton#ToolbarButton:disabled {{
+    background: transparent;
+    border-color: transparent;
+    color: #6F555D;
+}}
+QPushButton#ToolbarAccent {{
+    background: {ACCENT};
+    border: 1px solid {ACCENT};
+    border-radius: 7px;
+    color: #FFFFFF;
+    font-size: 9.5pt;
+    font-weight: 700;
+    padding: 7px 16px;
+}}
+QPushButton#ToolbarAccent:hover {{
+    background: {ACCENT_HOVER};
+    border-color: {ACCENT_HOVER};
+}}
+QPushButton#ToolbarAccent:pressed {{
+    background: #A92739;
+}}
+QPushButton#ToolbarAccent:disabled {{
+    background: #48202A;
+    border-color: #48202A;
+    color: #AE868E;
+}}
+QFrame#OverlayPanel {{
+    background: #200F17;
+    border: 1px solid #763447;
+    border-radius: 12px;
+}}
+QLabel#OverlayTitle {{
+    color: #FFF1F1;
+    font-size: 11pt;
+    font-weight: 700;
+}}
+QLabel#OverlayValue {{
+    color: #FFE9E9;
+    background: #170B11;
+    border: 1px solid #452130;
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 10.5pt;
+    font-weight: 700;
+}}
+QPushButton#OverlayClose {{
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    color: #D4B5BC;
+    font-size: 15pt;
+    font-weight: 500;
+    padding: 0;
+}}
+QPushButton#OverlayClose:hover {{
+    background: #552032;
+    border: none;
+    color: #FFFFFF;
+}}
 QPushButton#SectionHeader {{
     background: transparent;
     border: none;
