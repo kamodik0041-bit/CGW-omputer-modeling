@@ -17,16 +17,16 @@ from .series import PointSeries, expanded_limits
 
 
 COLORS = {
-    "figure": "#0D121B",
-    "axes": "#0F1622",
-    "text": "#E7ECF4",
-    "muted": "#8E9BAD",
-    "grid": "#263244",
-    "spines": "#344257",
-    "missing": "#6B7280",
-    "tec": "#FF6B5E",
-    "rms": "#56B4E9",
-    "band": "#FF6B5E",
+    "figure": "#13080C",
+    "axes": "#180B10",
+    "text": "#F4E6E8",
+    "muted": "#C0A0A7",
+    "grid": "#3D212B",
+    "spines": "#5B2D3C",
+    "missing": "#756B6D",
+    "tec": "#FF6B61",
+    "rms": "#E4B25C",
+    "band": "#FF6B61",
 }
 
 

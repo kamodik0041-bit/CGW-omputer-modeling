@@ -18,12 +18,12 @@ def lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[in
 
 def palette(t: float) -> tuple[int, int, int]:
     stops = [
-        (0.0, (6, 24, 61)),
-        (0.35, (32, 94, 142)),
-        (0.58, (184, 207, 202)),
-        (0.78, (240, 214, 158)),
-        (0.93, (231, 90, 69)),
-        (1.0, (215, 38, 61)),
+        (0.0, (39, 8, 17)),
+        (0.35, (104, 23, 40)),
+        (0.58, (181, 46, 61)),
+        (0.78, (231, 86, 78)),
+        (0.93, (255, 146, 104)),
+        (1.0, (255, 204, 147)),
     ]
     for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
         if p0 <= t <= p1:
@@ -40,8 +40,8 @@ def main() -> None:
     image.alpha_composite(shadow)
 
     draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((64, 62, 960, 958), 205, fill=(12, 20, 33, 255))
-    draw.rounded_rectangle((64, 62, 960, 958), 205, outline=(55, 76, 103, 255), width=12)
+    draw.rounded_rectangle((64, 62, 960, 958), 205, fill=(25, 12, 17, 255))
+    draw.rounded_rectangle((64, 62, 960, 958), 205, outline=(90, 40, 54, 255), width=12)
 
     # A rounded map-like "field" with bilinear colour cells.
     x0, y0, x1, y1 = 184, 188, 840, 690
@@ -79,11 +79,11 @@ def main() -> None:
 
     # Time-series motif below the heatmap.
     pts = [(204, 822), (291, 790), (373, 812), (455, 748), (540, 770), (622, 712), (708, 738), (818, 694)]
-    draw.line(pts, fill=(255, 107, 94, 255), width=25, joint="curve")
+    draw.line(pts, fill=(255, 122, 112, 255), width=25, joint="curve")
     rp = [(204, 866), (291, 850), (373, 858), (455, 826), (540, 842), (622, 810), (708, 824), (818, 800)]
-    draw.line(rp, fill=(86, 180, 233, 255), width=16, joint="curve")
+    draw.line(rp, fill=(228, 178, 92, 255), width=16, joint="curve")
     for x, y in pts:
-        draw.ellipse((x - 16, y - 16, x + 16, y + 16), fill=(255, 107, 94, 255))
+        draw.ellipse((x - 16, y - 16, x + 16, y + 16), fill=(255, 122, 112, 255))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     image.resize((256, 256), Image.Resampling.LANCZOS).save(

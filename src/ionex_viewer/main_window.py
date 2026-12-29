@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from PySide6.QtCore import QDate, QSize, Qt, QTimer
+from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -28,17 +28,18 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from . import __version__
 from .config import default_download_dir, find_token_file
 from .downloader import DownloadSummary
 from .models import FileEntry, IonexDataset
 from .plotting import (
+    COLORS,
     PlotDataError,
     format_point,
     format_utc,
@@ -49,6 +50,7 @@ from .plotting import (
 )
 from .series import (
     format_step,
+    nearest_grid_indices,
     point_series,
     selected_value_range,
 )
@@ -88,6 +90,10 @@ class MainWindow(QMainWindow):
         self._dark_caption_applied = False
 
         self._build_ui()
+        self._slider_render_timer = QTimer(self)
+        self._slider_render_timer.setSingleShot(True)
+        self._slider_render_timer.setInterval(35)
+        self._slider_render_timer.timeout.connect(self._schedule_refresh)
         self._set_defaults(data_dir, token_file, download_dir)
         self._render_initial_state()
         QTimer.singleShot(0, self._initial_actions)
@@ -98,25 +104,8 @@ class MainWindow(QMainWindow):
         root.setObjectName("Root")
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(24, 16, 24, 12)
+        layout.setContentsMargins(24, 14, 24, 12)
         layout.setSpacing(11)
-
-        header = QHBoxLayout()
-        header.setSpacing(12)
-        titles = QVBoxLayout()
-        titles.setSpacing(1)
-        title = QLabel("IONEX Viewer")
-        title.setObjectName("AppTitle")
-        subtitle = QLabel("Карты полного электронного содержания  ·  TEC и RMS  ·  UTC")
-        subtitle.setObjectName("AppSubtitle")
-        titles.addWidget(title)
-        titles.addWidget(subtitle)
-        header.addLayout(titles)
-        header.addStretch(1)
-        badge = QLabel(f"Windows x64  ·  spinifex 2.1  ·  v{__version__}")
-        badge.setObjectName("VersionBadge")
-        header.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addLayout(header)
         self.middle_layout = QHBoxLayout()
         self.middle_layout.setSpacing(11)
         self.middle_layout.addWidget(self._build_files_card(), 0)
@@ -249,25 +238,55 @@ class MainWindow(QMainWindow):
         controls.addWidget(self.save_button)
         outer.addLayout(controls)
 
-        options = QHBoxLayout()
-        options.setSpacing(7)
+        time_row = QHBoxLayout()
+        time_row.setSpacing(7)
+        self.time_group = QWidget()
+        self.time_group.setObjectName("TimeControls")
+        time_group_layout = QHBoxLayout(self.time_group)
+        time_group_layout.setContentsMargins(0, 0, 0, 0)
+        time_group_layout.setSpacing(7)
         self.time_label = QLabel("Время UTC")
         self.time_label.setObjectName("FieldLabel")
-        options.addWidget(self.time_label)
+        time_group_layout.addWidget(self.time_label)
         self.time_combo = QComboBox()
         self.time_combo.setMinimumWidth(224)
         self.time_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        self.time_combo.currentIndexChanged.connect(self._schedule_refresh)
-        options.addWidget(self.time_combo)
+        self.time_combo.setToolTip("Точный выбор эпохи из имеющихся в файле (UTC)")
+        self.time_combo.currentIndexChanged.connect(self._on_epoch_combo_changed)
+        time_group_layout.addWidget(self.time_combo)
+        self.time_slider = QSlider(Qt.Orientation.Horizontal)
+        self.time_slider.setRange(0, 0)
+        self.time_slider.setSingleStep(1)
+        self.time_slider.setPageStep(1)
+        self.time_slider.setEnabled(False)
+        self.time_slider.setMinimumWidth(110)
+        self.time_slider.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.time_slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.time_slider.setToolTip("Перетащите ползунок, чтобы выбрать другую эпоху UTC")
+        self.time_slider.setAccessibleName("Ползунок времени UTC")
+        self.time_slider.valueChanged.connect(self._on_time_slider_changed)
+        time_group_layout.addWidget(self.time_slider, 1)
+        time_row.addWidget(self.time_group, 1)
         self.series_caption = QLabel("TEC и RMS по выбранным файлам")
         self.series_caption.setObjectName("FieldLabel")
         self.series_caption.hide()
-        options.addWidget(self.series_caption)
+        time_row.addWidget(self.series_caption)
+        time_row.addStretch(1)
+        self.band_check = QCheckBox("TEC ± RMS")
+        self.band_check.setToolTip("Дополнительно показать на графике TEC полосу TEC ± RMS")
+        self.band_check.setEnabled(False)
+        self.band_check.toggled.connect(self._schedule_refresh)
+        time_row.addWidget(self.band_check)
+        outer.addLayout(time_row)
 
-        options.addSpacing(14)
+        point_row = QHBoxLayout()
+        point_row.setSpacing(7)
+        point_label = QLabel("Точка")
+        point_label.setObjectName("FieldLabel")
+        point_row.addWidget(point_label)
         lat_label = QLabel("Широта")
         lat_label.setObjectName("FieldLabel")
-        options.addWidget(lat_label)
+        point_row.addWidget(lat_label)
         self.lat_spin = QDoubleSpinBox()
         self.lat_spin.setRange(-90.0, 90.0)
         self.lat_spin.setDecimals(2)
@@ -278,10 +297,10 @@ class MainWindow(QMainWindow):
         self.lat_spin.setFixedWidth(96)
         self.lat_spin.setToolTip("Широта точки; берётся ближайший узел сетки IONEX")
         self.lat_spin.valueChanged.connect(self._schedule_refresh)
-        options.addWidget(self.lat_spin)
+        point_row.addWidget(self.lat_spin)
         lon_label = QLabel("Долгота")
         lon_label.setObjectName("FieldLabel")
-        options.addWidget(lon_label)
+        point_row.addWidget(lon_label)
         self.lon_spin = QDoubleSpinBox()
         self.lon_spin.setRange(-180.0, 180.0)
         self.lon_spin.setDecimals(2)
@@ -292,22 +311,22 @@ class MainWindow(QMainWindow):
         self.lon_spin.setFixedWidth(103)
         self.lon_spin.setToolTip("Долгота точки; берётся ближайший узел сетки IONEX")
         self.lon_spin.valueChanged.connect(self._schedule_refresh)
-        options.addWidget(self.lon_spin)
-        options.addSpacing(8)
-        self.band_check = QCheckBox("TEC ± RMS")
-        self.band_check.setToolTip("Дополнительно показать на графике TEC полосу TEC ± RMS")
-        self.band_check.setEnabled(False)
-        self.band_check.toggled.connect(self._schedule_refresh)
-        options.addWidget(self.band_check)
-        options.addStretch(1)
-        outer.addLayout(options)
+        point_row.addWidget(self.lon_spin)
+        point_row.addSpacing(8)
+        self.click_hint = QLabel("Клик по карте — выбрать ближайший узел сетки")
+        self.click_hint.setObjectName("Muted")
+        point_row.addWidget(self.click_hint)
+        point_row.addStretch(1)
+        outer.addLayout(point_row)
 
-        self.figure = Figure(figsize=(8, 4.5), dpi=100, facecolor="#0D121B")
+        self.figure = Figure(figsize=(8, 4.5), dpi=100, facecolor=COLORS["figure"])
         self.figure.set_layout_engine("constrained")
         self.canvas = FigureCanvas(self.figure)
         self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.canvas.setMinimumHeight(270)
         self.canvas.setStyleSheet("background: transparent;")
+        self.canvas.setToolTip("Левый клик по карте выбирает ближайший узел сетки")
+        self.canvas.mpl_connect("button_press_event", self._on_map_click)
         outer.addWidget(self.canvas, 1)
         return card
 
@@ -402,7 +421,7 @@ class MainWindow(QMainWindow):
     def _render_initial_state(self) -> None:
         render_message(
             self.figure,
-            "IONEX Viewer",
+            "Нет открытых данных",
             "Выберите каталог с файлами IONEX и нажмите «Сканировать».\n"
             "Карта TEC · карта RMS · временной ряд в выбранной точке",
         )
@@ -412,6 +431,8 @@ class MainWindow(QMainWindow):
         self.tec_button.setEnabled(False)
         self.rms_button.setEnabled(False)
         self.time_combo.setEnabled(False)
+        self.time_slider.setEnabled(False)
+        self.canvas.setCursor(Qt.CursorShape.ArrowCursor)
 
     def _initial_actions(self) -> None:
         if not self._dark_caption_applied:
@@ -494,6 +515,11 @@ class MainWindow(QMainWindow):
             self._active_row = -1
             self.time_combo.clear()
             self.time_combo.setEnabled(False)
+            self.time_slider.blockSignals(True)
+            self.time_slider.setRange(0, 0)
+            self.time_slider.setValue(0)
+            self.time_slider.blockSignals(False)
+            self.time_slider.setEnabled(False)
             self.tec_button.setEnabled(False)
             self.rms_button.setEnabled(False)
             self.summary_label.setText(
@@ -532,9 +558,9 @@ class MainWindow(QMainWindow):
         try:
             self.table.clearSelection()
             self.table.setRowCount(len(entries))
-            muted = QBrush(QColor("#75859A"))
-            bad_status = QBrush(QColor("#FF8E84"))
-            good_status = QBrush(QColor("#82D4A4"))
+            muted = QBrush(QColor("#9D7D83"))
+            bad_status = QBrush(QColor("#FF9A90"))
+            good_status = QBrush(QColor("#E8BC79"))
             for row, entry in enumerate(entries):
                 dataset = entry.dataset
                 file_item = QTableWidgetItem(entry.relative_path)
@@ -577,17 +603,49 @@ class MainWindow(QMainWindow):
     def _populate_epochs(self) -> None:
         entry = self._active_entry()
         self.time_combo.blockSignals(True)
+        self.time_slider.blockSignals(True)
         try:
             self.time_combo.clear()
+            self.time_slider.setRange(0, 0)
+            self.time_slider.setValue(0)
             if entry is not None and entry.ok and entry.dataset is not None:
                 for moment in entry.dataset.times:
                     self.time_combo.addItem(format_utc(moment))
+                count = len(entry.dataset.times)
+                self.time_slider.setRange(0, max(0, count - 1))
+                self.time_slider.setPageStep(max(1, count // 5))
+                self.time_slider.setValue(0)
                 self.time_combo.setCurrentIndex(0)
-                self.time_combo.setEnabled(self._mode == "map")
+                self.time_combo.setEnabled(self._mode == "map" and count > 0)
+                self.time_slider.setEnabled(self._mode == "map" and count > 1)
             else:
                 self.time_combo.setEnabled(False)
+                self.time_slider.setEnabled(False)
         finally:
             self.time_combo.blockSignals(False)
+            self.time_slider.blockSignals(False)
+
+    def _on_epoch_combo_changed(self, index: int) -> None:
+        """The combo box is the precise selector; mirror it on the slider."""
+
+        if index < 0:
+            return
+        if self.time_slider.value() != index:
+            self.time_slider.blockSignals(True)
+            self.time_slider.setValue(index)
+            self.time_slider.blockSignals(False)
+        self._schedule_refresh()
+
+    def _on_time_slider_changed(self, index: int) -> None:
+        """Mirror slider movement to the epoch list and throttle repaint slightly."""
+
+        if index != self.time_combo.currentIndex():
+            self.time_combo.blockSignals(True)
+            self.time_combo.setCurrentIndex(index)
+            self.time_combo.blockSignals(False)
+        # While dragging, several valueChanged signals can arrive per frame.
+        # A short restartable timer keeps the map responsive for large files.
+        self._slider_render_timer.start()
 
     def _active_entry(self) -> FileEntry | None:
         if 0 <= self._active_row < len(self._entries):
@@ -678,10 +736,50 @@ class MainWindow(QMainWindow):
     def _set_mode(self, mode: str) -> None:
         self._mode = mode
         is_series = mode == "series"
-        self.time_label.setVisible(not is_series)
-        self.time_combo.setVisible(not is_series)
+        self.time_group.setVisible(not is_series)
         self.series_caption.setVisible(is_series)
+        self.click_hint.setText(
+            "Значения — в ближайшем узле сетки"
+            if is_series
+            else "Клик по карте — выбрать ближайший узел сетки"
+        )
+        count = self.time_combo.count()
+        self.time_combo.setEnabled(not is_series and count > 0)
+        self.time_slider.setEnabled(not is_series and count > 1)
         self._update_quantity_availability()
+        self._schedule_refresh()
+
+    def _on_map_click(self, event: object) -> None:
+        """Choose the grid node nearest to a left click on the TEC/RMS map."""
+
+        if self._mode != "map" or self._plot_kind != "map":
+            return
+        if getattr(event, "button", None) != 1:  # matplotlib MouseButton.LEFT
+            return
+        if not self.figure.axes or getattr(event, "inaxes", None) is not self.figure.axes[0]:
+            return
+        lon = getattr(event, "xdata", None)
+        lat = getattr(event, "ydata", None)
+        if lon is None or lat is None or not np.isfinite(lon) or not np.isfinite(lat):
+            return
+        entry = self._active_entry()
+        if entry is None or not entry.ok or entry.dataset is None:
+            return
+        dataset = entry.dataset
+        ilat, ilon = nearest_grid_indices(dataset, float(lat), float(lon))
+        node_lat = float(dataset.lats[ilat])
+        node_lon = float(dataset.lons[ilon])
+        self.lat_spin.blockSignals(True)
+        self.lon_spin.blockSignals(True)
+        try:
+            self.lat_spin.setValue(node_lat)
+            self.lon_spin.setValue(node_lon)
+        finally:
+            self.lat_spin.blockSignals(False)
+            self.lon_spin.blockSignals(False)
+        self.statusBar().showMessage(
+            f"Точка: {format_point(node_lat, node_lon)}  ·  выбран ближайший узел сетки", 7000
+        )
         self._schedule_refresh()
 
     def _schedule_refresh(self) -> None:
@@ -761,6 +859,9 @@ class MainWindow(QMainWindow):
                 except PlotDataError as exc:
                     render_message(self.figure, "Нет данных для временного ряда", str(exc))
                     self._plot_kind = "message"
+        self.canvas.setCursor(
+            Qt.CursorShape.CrossCursor if self._plot_kind == "map" else Qt.CursorShape.ArrowCursor
+        )
         self.canvas.draw_idle()
         self._update_quantity_availability()
 

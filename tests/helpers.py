@@ -54,7 +54,8 @@ def make_ionex(
     rms_raw = np.full((maps, nlat, nlon), 50, dtype=int)
     rms_raw[0, 1, 2] = 9999
     rms_raw[0, 2, 3] = 0
-    rms_raw[1] = 80
+    if maps > 1:
+        rms_raw[1] = 80
 
     pieces: list[str] = []
     pieces.append(_line("     1.0            IONOSPHERE MAPS     MIX", "IONEX VERSION / TYPE"))

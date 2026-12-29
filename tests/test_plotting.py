@@ -34,7 +34,11 @@ def test_colormap_is_dark_blue_at_low_and_red_at_high() -> None:
     assert high[0] > high[2] and high[0] > high[1]  # high: red dominates
     assert sum(mid[:3]) / 3 > sum(low[:3]) / 3
     assert sum(high[:3]) / 3 > sum(low[:3]) / 3
-    assert COLORS["missing"] == "#6B7280"
+    assert COLORS["missing"] == "#756B6D"
+    # The interface/chart theme is warm red; RMS no longer uses a blue line.
+    for key in ("figure", "axes", "grid", "tec", "rms"):
+        red, green, blue = to_rgba(COLORS[key])[:3]
+        assert red > blue, key
 
 
 def test_render_map_uses_given_shared_limits_and_marks_missing_samples() -> None:
